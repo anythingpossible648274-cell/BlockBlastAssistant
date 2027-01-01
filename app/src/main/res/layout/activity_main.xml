@@ -213,7 +213,7 @@
                 android:id="@+id/tvDragOffsetLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Drag Lift Offset: 2.0 cells (tune if piece lands too high/low)"
+                android:text="Block Drop Height: 4.3 (Auto-set)\nBlock upar gire → RIGHT karo  |  neeche gire → LEFT karo"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
@@ -221,15 +221,15 @@
                 android:id="@+id/seekDragOffset"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                android:max="40"
-                android:progress="20" />
+                android:layout_marginBottom="14dp"
+                android:max="65"
+                android:progress="43" />
 
             <TextView
                 android:id="@+id/tvDragSpeedLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Drag Duration: 420 ms"
+                android:text="Hold Before Drop: 1.0 sec (drops after holding here)"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
@@ -237,8 +237,8 @@
                 android:id="@+id/seekDragSpeed"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:max="1000"
-                android:progress="240" />
+                android:max="23"
+                android:progress="8" />
         </LinearLayout>
 
         <!-- Gemini Optional Fallback Card -->

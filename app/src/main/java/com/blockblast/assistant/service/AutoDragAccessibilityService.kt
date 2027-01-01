@@ -60,6 +60,7 @@ class AutoDragAccessibilityService : AccessibilityService() {
         steps: List<MoveStep>,
         dragOffsetCells: Float,
         dragDurationMs: Long,
+        holdBeforeDropMs: Long = 1000L,
         delayBetweenMs: Long,
         screenWidth: Int,
         screenHeight: Int,
@@ -112,7 +113,8 @@ class AutoDragAccessibilityService : AccessibilityService() {
                 startY = startY,
                 endX = fingerEndX,
                 endY = fingerEndY,
-                durationMs = dragDurationMs
+                durationMs = dragDurationMs,
+                holdBeforeDropMs = holdBeforeDropMs
             ) { success ->
                 if (!success) {
                     busy = false
@@ -132,9 +134,11 @@ class AutoDragAccessibilityService : AccessibilityService() {
         endX: Float,
         endY: Float,
         durationMs: Long,
+        holdBeforeDropMs: Long,
         callback: (Boolean) -> Unit
     ) {
         val moveMs = durationMs.coerceIn(220L, 1200L)
+        val holdMs = holdBeforeDropMs.coerceIn(200L, 2500L)
 
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             // Phase 1: Press and hold briefly so the game reliably picks up the tray piece
@@ -142,7 +146,7 @@ class AutoDragAccessibilityService : AccessibilityService() {
                 moveTo(startX, startY)
                 lineTo(startX, startY + 1f)
             }
-            val grabStroke = GestureDescription.StrokeDescription(grabPath, 0L, 90L, true)
+            val grabStroke = GestureDescription.StrokeDescription(grabPath, 0L, 100L, true)
 
             val grabGesture = GestureDescription.Builder().addStroke(grabStroke).build()
             val okGrab = dispatchGesture(
@@ -160,12 +164,12 @@ class AutoDragAccessibilityService : AccessibilityService() {
                             moveGesture,
                             object : GestureResultCallback() {
                                 override fun onCompleted(gestureDescription: GestureDescription?) {
-                                    // Phase 3: Hold still briefly so Block Blast locks snap preview before release
+                                    // Phase 3: Hold still for ~1s so Block Blast snaps & settles before release
                                     val holdPath = Path().apply {
                                         moveTo(endX, endY)
                                         lineTo(endX, endY)
                                     }
-                                    val holdStroke = moveStroke.continueStroke(holdPath, 0L, 150L, false)
+                                    val holdStroke = moveStroke.continueStroke(holdPath, 0L, holdMs, false)
                                     val holdGesture = GestureDescription.Builder().addStroke(holdStroke).build()
                                     val okHold = dispatchGesture(
                                         holdGesture,

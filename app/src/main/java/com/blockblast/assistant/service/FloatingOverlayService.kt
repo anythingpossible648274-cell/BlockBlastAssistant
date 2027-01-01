@@ -452,6 +452,7 @@ class FloatingOverlayService : Service() {
         statusText?.text = "Dragging…"
         val offsetCells = AppPrefs.getDragOffsetCells(this)
         val durationMs = AppPrefs.getDragDurationMs(this)
+        val holdMs = AppPrefs.getDragHoldMs(this)
         val delayMs = AppPrefs.getAutoDragDelayMs(this)
 
         svc.performSequence(
@@ -459,6 +460,7 @@ class FloatingOverlayService : Service() {
             steps = result.steps,
             dragOffsetCells = offsetCells,
             dragDurationMs = durationMs,
+            holdBeforeDropMs = holdMs,
             delayBetweenMs = delayMs,
             screenWidth = screenWidth,
             screenHeight = screenHeight,

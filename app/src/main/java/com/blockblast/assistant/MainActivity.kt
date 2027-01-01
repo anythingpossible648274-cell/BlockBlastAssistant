@@ -115,16 +115,20 @@ class MainActivity : AppCompatActivity() {
         etGeminiApiKey.setText(AppPrefs.getGeminiApiKey(this))
 
         val offsetCells = AppPrefs.getDragOffsetCells(this)
-        seekDragOffset.progress = (offsetCells * 10f).toInt().coerceIn(0, 40)
+        seekDragOffset.progress = (offsetCells * 10f).toInt().coerceIn(0, 65)
         tvDragOffsetLabel.text = String.format(
             Locale.US,
-            "Drag Lift Offset: %.1f cells (tune if piece lands too high/low)",
+            "Block Drop Height: %.1f (Auto-set)\nBlock upar gire → RIGHT karo  |  neeche gire → LEFT karo",
             offsetCells
         )
 
-        val durationMs = AppPrefs.getDragDurationMs(this)
-        seekDragSpeed.progress = (durationMs - 180L).toInt().coerceIn(0, 1000)
-        tvDragSpeedLabel.text = "Drag Duration: $durationMs ms"
+        val holdMs = AppPrefs.getDragHoldMs(this)
+        seekDragSpeed.progress = ((holdMs - 200L) / 100L).toInt().coerceIn(0, 23)
+        tvDragSpeedLabel.text = String.format(
+            Locale.US,
+            "Hold Before Drop: %.1f sec (drops after holding here)",
+            holdMs / 1000f
+        )
     }
 
     private fun wireListeners() {
@@ -179,7 +183,7 @@ class MainActivity : AppCompatActivity() {
                 val cells = progress / 10f
                 tvDragOffsetLabel.text = String.format(
                     Locale.US,
-                    "Drag Lift Offset: %.1f cells (tune if piece lands too high/low)",
+                    "Block Drop Height: %.1f\nBlock upar gire → RIGHT karo  |  neeche gire → LEFT karo",
                     cells
                 )
                 if (fromUser) AppPrefs.setDragOffsetCells(this@MainActivity, cells)
@@ -191,9 +195,13 @@ class MainActivity : AppCompatActivity() {
 
         seekDragSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                val ms = 180L + progress.toLong()
-                tvDragSpeedLabel.text = "Drag Duration: $ms ms"
-                if (fromUser) AppPrefs.setDragDurationMs(this@MainActivity, ms)
+                val ms = 200L + progress.toLong() * 100L
+                tvDragSpeedLabel.text = String.format(
+                    Locale.US,
+                    "Hold Before Drop: %.1f sec (drops after holding here)",
+                    ms / 1000f
+                )
+                if (fromUser) AppPrefs.setDragHoldMs(this@MainActivity, ms)
             }
 
             override fun onStartTrackingTouch(sb: SeekBar?) {}

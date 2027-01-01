@@ -109,8 +109,9 @@ object AppPrefs {
     private const val KEY_GEMINI_API_KEY = "gemini_api_key"
     private const val KEY_GEMINI_FALLBACK = "gemini_fallback_enabled"
     private const val KEY_GEMINI_MODEL = "gemini_model"
-    private const val KEY_DRAG_OFFSET_CELLS = "drag_offset_cells"
+    private const val KEY_DRAG_OFFSET_CELLS = "drag_offset_cells_v2"
     private const val KEY_DRAG_DURATION_MS = "drag_duration_ms"
+    private const val KEY_DRAG_HOLD_MS = "drag_hold_ms"
     private const val KEY_AUTO_DRAG_DELAY_MS = "auto_drag_delay_ms"
     private const val KEY_COMBO_MODE = "combo_mode"
     private const val KEY_AUTO_LOOP = "auto_loop_enabled"
@@ -144,24 +145,34 @@ object AppPrefs {
 
     /**
      * Vertical lift offset (in board-cell units) when dragging a piece from the tray.
-     * Block Blast lifts the piece above the player's finger so it's visible while dragging.
+     * Measured from real Block Blast gameplay: ~4.3 cells above finger.
      */
     fun getDragOffsetCells(ctx: Context): Float =
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .getFloat(KEY_DRAG_OFFSET_CELLS, 2.0f)
+            .getFloat(KEY_DRAG_OFFSET_CELLS, 4.3f)
 
     fun setDragOffsetCells(ctx: Context, cells: Float) {
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .edit().putFloat(KEY_DRAG_OFFSET_CELLS, cells.coerceIn(0f, 5f)).apply()
+            .edit().putFloat(KEY_DRAG_OFFSET_CELLS, cells.coerceIn(0f, 6.5f)).apply()
     }
 
     fun getDragDurationMs(ctx: Context): Long =
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .getLong(KEY_DRAG_DURATION_MS, 420L)
+            .getLong(KEY_DRAG_DURATION_MS, 450L)
 
     fun setDragDurationMs(ctx: Context, ms: Long) {
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .edit().putLong(KEY_DRAG_DURATION_MS, ms.coerceIn(180L, 1200L)).apply()
+            .edit().putLong(KEY_DRAG_DURATION_MS, ms.coerceIn(220L, 1200L)).apply()
+    }
+
+    /** Hold time at target cell before releasing finger (default 1000ms = 1 second). */
+    fun getDragHoldMs(ctx: Context): Long =
+        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getLong(KEY_DRAG_HOLD_MS, 1000L)
+
+    fun setDragHoldMs(ctx: Context, ms: Long) {
+        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit().putLong(KEY_DRAG_HOLD_MS, ms.coerceIn(200L, 2500L)).apply()
     }
 
     fun getAutoDragDelayMs(ctx: Context): Long =
