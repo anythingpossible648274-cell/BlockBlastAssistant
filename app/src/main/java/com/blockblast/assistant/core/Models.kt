@@ -109,10 +109,12 @@ object AppPrefs {
     private const val KEY_GEMINI_API_KEY = "gemini_api_key"
     private const val KEY_GEMINI_FALLBACK = "gemini_fallback_enabled"
     private const val KEY_GEMINI_MODEL = "gemini_model"
-    private const val KEY_DRAG_OFFSET_CELLS = "drag_offset_cells_v2"
-    private const val KEY_DRAG_X_SCALE = "drag_x_scale_v1"
+    private const val KEY_AUTO_AIM = "auto_aim_enabled_v1"
+    private const val KEY_DRAG_OFFSET_CELLS = "drag_offset_cells_v3"
+    private const val KEY_DRAG_X_SCALE = "drag_x_scale_v3"
+    private const val KEY_DRAG_Y_SCALE = "drag_y_scale_v3"
     private const val KEY_DRAG_DURATION_MS = "drag_duration_ms"
-    private const val KEY_DRAG_HOLD_MS = "drag_hold_ms"
+    private const val KEY_DRAG_HOLD_MS = "drag_hold_ms_v3"
     private const val KEY_AUTO_DRAG_DELAY_MS = "auto_drag_delay_ms"
     private const val KEY_COMBO_MODE = "combo_mode"
     private const val KEY_AUTO_LOOP = "auto_loop_enabled"
@@ -144,45 +146,62 @@ object AppPrefs {
             .edit().putString(KEY_GEMINI_MODEL, model.trim().ifEmpty { "gemini-2.5-flash" }).apply()
     }
 
+    /** True = closed-loop visual auto-aim watches the floating block & steers onto target axis. */
+    fun isAutoAimEnabled(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_AUTO_AIM, true)
+
+    fun setAutoAimEnabled(ctx: Context, enabled: Boolean) {
+        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_AUTO_AIM, enabled).apply()
+    }
+
     /**
-     * Vertical lift offset (in board-cell units) when dragging a piece from the tray.
-     * Measured from real Block Blast gameplay: ~4.3 cells above finger.
+     * Initial vertical base lift offset (in board-cell units) when dragging a piece from the tray.
+     * Measured from real Block Blast physics: block_dy = 1.50 * finger_dy - 2.28 * cellH.
      */
     fun getDragOffsetCells(ctx: Context): Float =
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .getFloat(KEY_DRAG_OFFSET_CELLS, 4.3f)
+            .getFloat(KEY_DRAG_OFFSET_CELLS, 2.28f)
 
     fun setDragOffsetCells(ctx: Context, cells: Float) {
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit().putFloat(KEY_DRAG_OFFSET_CELLS, cells.coerceIn(0f, 6.5f)).apply()
     }
 
-    /**
-     * Horizontal drag sensitivity multiplier in Block Blast.
-     * Measured from real gameplay: moving finger by Δx moves the block by ~1.15 * Δx.
-     */
+    /** Horizontal drag sensitivity multiplier (measured 1.50x in Block Blast). */
     fun getDragXScale(ctx: Context): Float =
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .getFloat(KEY_DRAG_X_SCALE, 1.15f)
+            .getFloat(KEY_DRAG_X_SCALE, 1.50f)
 
     fun setDragXScale(ctx: Context, scale: Float) {
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .edit().putFloat(KEY_DRAG_X_SCALE, scale.coerceIn(0.8f, 1.6f)).apply()
+            .edit().putFloat(KEY_DRAG_X_SCALE, scale.coerceIn(0.85f, 2.2f)).apply()
+    }
+
+    /** Vertical drag sensitivity multiplier (measured 1.50x in Block Blast). */
+    fun getDragYScale(ctx: Context): Float =
+        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getFloat(KEY_DRAG_Y_SCALE, 1.50f)
+
+    fun setDragYScale(ctx: Context, scale: Float) {
+        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit().putFloat(KEY_DRAG_Y_SCALE, scale.coerceIn(0.85f, 2.2f)).apply()
     }
 
     fun getDragDurationMs(ctx: Context): Long =
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .getLong(KEY_DRAG_DURATION_MS, 450L)
+            .getLong(KEY_DRAG_DURATION_MS, 420L)
 
     fun setDragDurationMs(ctx: Context, ms: Long) {
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit().putLong(KEY_DRAG_DURATION_MS, ms.coerceIn(220L, 1200L)).apply()
     }
 
-    /** Hold time at target cell before releasing finger (default 1000ms = 1 second). */
+    /** Final hold time once locked on target before releasing finger (default 600ms). */
     fun getDragHoldMs(ctx: Context): Long =
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .getLong(KEY_DRAG_HOLD_MS, 1000L)
+            .getLong(KEY_DRAG_HOLD_MS, 600L)
 
     fun setDragHoldMs(ctx: Context, ms: Long) {
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)

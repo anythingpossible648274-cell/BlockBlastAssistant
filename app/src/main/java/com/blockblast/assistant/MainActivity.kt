@@ -34,6 +34,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnGrantAccess: Button
     private lateinit var switchComboMode: Switch
     private lateinit var switchAutoLoop: Switch
+    private lateinit var switchAutoAim: Switch
     private lateinit var switchGeminiFallback: Switch
     private lateinit var tvDragOffsetLabel: TextView
     private lateinit var seekDragOffset: SeekBar
@@ -80,6 +81,7 @@ class MainActivity : AppCompatActivity() {
         btnGrantAccess = findViewById(R.id.btnGrantAccess)
         switchComboMode = findViewById(R.id.switchComboMode)
         switchAutoLoop = findViewById(R.id.switchAutoLoop)
+        switchAutoAim = findViewById(R.id.switchAutoAim)
         switchGeminiFallback = findViewById(R.id.switchGeminiFallback)
         tvDragOffsetLabel = findViewById(R.id.tvDragOffsetLabel)
         seekDragOffset = findViewById(R.id.seekDragOffset)
@@ -111,6 +113,7 @@ class MainActivity : AppCompatActivity() {
     private fun loadPrefsIntoUi() {
         switchComboMode.isChecked = AppPrefs.isComboMode(this)
         switchAutoLoop.isChecked = AppPrefs.isAutoLoopEnabled(this)
+        switchAutoAim.isChecked = AppPrefs.isAutoAimEnabled(this)
         switchGeminiFallback.isChecked = AppPrefs.isGeminiFallbackEnabled(this)
         etGeminiApiKey.setText(AppPrefs.getGeminiApiKey(this))
 
@@ -118,7 +121,7 @@ class MainActivity : AppCompatActivity() {
         seekDragOffset.progress = (offsetCells * 10f).toInt().coerceIn(0, 65)
         tvDragOffsetLabel.text = String.format(
             Locale.US,
-            "Block Drop Height: %.1f (Auto-set)\nBlock upar gire → RIGHT karo  |  neeche gire → LEFT karo",
+            "Initial Lift Backup: %.1f (Auto-Aim fixes live automatically)",
             offsetCells
         )
 
@@ -126,7 +129,7 @@ class MainActivity : AppCompatActivity() {
         seekDragSpeed.progress = ((holdMs - 200L) / 100L).toInt().coerceIn(0, 23)
         tvDragSpeedLabel.text = String.format(
             Locale.US,
-            "Hold Before Drop: %.1f sec (drops after holding here)",
+            "Hold After Lock: %.1f sec (then drop)",
             holdMs / 1000f
         )
     }
@@ -174,6 +177,10 @@ class MainActivity : AppCompatActivity() {
             AppPrefs.setAutoLoopEnabled(this, checked)
         }
 
+        switchAutoAim.setOnCheckedChangeListener { _, checked ->
+            AppPrefs.setAutoAimEnabled(this, checked)
+        }
+
         switchGeminiFallback.setOnCheckedChangeListener { _, checked ->
             AppPrefs.setGeminiFallbackEnabled(this, checked)
         }
@@ -183,7 +190,7 @@ class MainActivity : AppCompatActivity() {
                 val cells = progress / 10f
                 tvDragOffsetLabel.text = String.format(
                     Locale.US,
-                    "Block Drop Height: %.1f\nBlock upar gire → RIGHT karo  |  neeche gire → LEFT karo",
+                    "Initial Lift Backup: %.1f (Auto-Aim fixes live automatically)",
                     cells
                 )
                 if (fromUser) AppPrefs.setDragOffsetCells(this@MainActivity, cells)
@@ -198,7 +205,7 @@ class MainActivity : AppCompatActivity() {
                 val ms = 200L + progress.toLong() * 100L
                 tvDragSpeedLabel.text = String.format(
                     Locale.US,
-                    "Hold Before Drop: %.1f sec (drops after holding here)",
+                    "Hold After Lock: %.1f sec (then drop)",
                     ms / 1000f
                 )
                 if (fromUser) AppPrefs.setDragHoldMs(this@MainActivity, ms)

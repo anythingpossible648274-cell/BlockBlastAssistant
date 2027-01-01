@@ -322,5 +322,130 @@ object ScreenAnalyzer {
     private fun maxChannel(c: Int): Int =
         max(Color.red(c), max(Color.green(c), Color.blue(c)))
 
+    /**
+     * Closed-loop visual tracker for Auto-Drag.
+     *
+     * Diffs [current] against [baseline] (captured right before touching the tray piece),
+     * keeping pixels that both changed significantly AND match the dragged piece's color,
+     * ignoring the source tray slot and the floating control bar. Uses a median spatial
+     * window to kill stray particles/sparkles, then returns the tight bounding-box center
+     * of the floating block in screen pixels.
+     */
+    fun detectFloatingPiece(
+        baseline: Bitmap,
+        current: Bitmap,
+        pieceColor: Int,
+        sourceTrayRect: RectF,
+        ignoreBarRect: RectF?,
+        boardCellW: Float,
+        pieceWidthCells: Int,
+        pieceHeightCells: Int
+    ): android.graphics.PointF? {
+        val w = min(baseline.width, current.width)
+        val h = min(baseline.height, current.height)
+        if (w < 200 || h < 400) return null
+
+        val yStart = (h * 0.06f).roundToInt()
+        val yEnd = (h * 0.88f).roundToInt()
+        val step = max(2, w / 180) // ~6px step on 1080p -> super fast (<15ms)
+
+        val trayPad = boardCellW * 0.45f
+        val tx0 = sourceTrayRect.left - trayPad
+        val ty0 = sourceTrayRect.top - trayPad
+        val tx1 = sourceTrayRect.right + trayPad
+        val ty1 = sourceTrayRect.bottom + trayPad
+
+        val bx0 = (ignoreBarRect?.left ?: -1f) - 12f
+        val by0 = (ignoreBarRect?.top ?: -1f) - 12f
+        val bx1 = (ignoreBarRect?.right ?: -1f) + 12f
+        val by1 = (ignoreBarRect?.bottom ?: -1f) + 12f
+
+        val rowCount = (yEnd - yStart + step - 1) / step
+        val colCount = (w + step - 1) / step
+        val maxPts = rowCount * colCount
+        val xs = IntArray(min(maxPts, 12000))
+        val ys = IntArray(min(maxPts, 12000))
+        var count = 0
+
+        var y = yStart
+        while (y < yEnd && count < xs.size) {
+            var x = 0
+            while (x < w && count < xs.size) {
+                if (!(x >= tx0 && x <= tx1 && y >= ty0 && y <= ty1) &&
+                    !(ignoreBarRect != null && x >= bx0 && x <= bx1 && y >= by0 && y <= by1)
+                ) {
+                    val c0 = baseline.getPixel(x, y)
+                    val c1 = current.getPixel(x, y)
+                    val diff = colorDist(c0, c1)
+                    if (diff > 65f) {
+                        val sat = saturation(c1)
+                        val maxCh = maxChannel(c1)
+                        if (sat > 0.18f && maxCh > 95 && colorDist(c1, pieceColor) < 115f) {
+                            xs[count] = x
+                            ys[count] = y
+                            count++
+                        }
+                    }
+                }
+                x += step
+            }
+            y += step
+        }
+
+        if (count < 16) {
+            // Fallback: relax pieceColor match in case of specular glare/shadow during lift
+            count = 0
+            y = yStart
+            while (y < yEnd && count < xs.size) {
+                var x = 0
+                while (x < w && count < xs.size) {
+                    if (!(x >= tx0 && x <= tx1 && y >= ty0 && y <= ty1) &&
+                        !(ignoreBarRect != null && x >= bx0 && x <= bx1 && y >= by0 && y <= by1)
+                    ) {
+                        val c0 = baseline.getPixel(x, y)
+                        val c1 = current.getPixel(x, y)
+                        if (colorDist(c0, c1) > 95f && saturation(c1) > 0.24f && maxChannel(c1) > 115) {
+                            xs[count] = x
+                            ys[count] = y
+                            count++
+                        }
+                    }
+                    x += step
+                }
+                y += step
+            }
+            if (count < 20) return null
+        }
+
+        // Spatial median filter to reject any isolated stray pixels
+        val sortedX = xs.copyOf(count).apply { sort() }
+        val sortedY = ys.copyOf(count).apply { sort() }
+        val medX = sortedX[count / 2]
+        val medY = sortedY[count / 2]
+
+        val halfWinX = pieceWidthCells * boardCellW * 0.72f + boardCellW * 0.6f
+        val halfWinY = pieceHeightCells * boardCellW * 0.72f + boardCellW * 0.6f
+
+        var minX = w
+        var maxX = 0
+        var minY = h
+        var maxY = 0
+        var kept = 0
+        for (i in 0 until count) {
+            val px = xs[i]
+            val py = ys[i]
+            if (abs(px - medX) <= halfWinX && abs(py - medY) <= halfWinY) {
+                if (px < minX) minX = px
+                if (px > maxX) maxX = px
+                if (py < minY) minY = py
+                if (py > maxY) maxY = py
+                kept++
+            }
+        }
+        if (kept < 10) return null
+
+        return android.graphics.PointF((minX + maxX) / 2f, (minY + maxY) / 2f)
+    }
+
     private fun clamp(v: Int, lo: Int, hi: Int): Int = max(lo, min(hi, v))
 }

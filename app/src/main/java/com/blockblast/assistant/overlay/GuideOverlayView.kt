@@ -146,7 +146,7 @@ class GuideOverlayView(context: Context) : View(context) {
             val padX = 40f
             val padY = 20f
             val cx = width / 2f
-            val topY = height * 0.085f
+            val topY = height * 0.052f
             val rect = RectF(cx - textW / 2f - padX, topY, cx + textW / 2f + padX, topY + 56f + padY)
             canvas.drawRoundRect(rect, 36f, 36f, bannerBgPaint)
             canvas.drawText(banner, cx, rect.centerY() + 13f, bannerTextPaint)

@@ -334,7 +334,33 @@ class FloatingOverlayService : Service() {
         }
     }
 
-    private fun captureAndSolve(autoPlayAfter: Boolean) {
+    private var dragBaselineBitmap: Bitmap? = null
+    private val barLoc = IntArray(2)
+
+    private fun clearBaseline() {
+        val old = dragBaselineBitmap
+        dragBaselineBitmap = null
+        if (old != null && !old.isRecycled) {
+            try {
+                old.recycle()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun captureBarScreenRect(): android.graphics.RectF? {
+        val bar = floatingView ?: return null
+        if (bar.visibility != View.VISIBLE) return null
+        bar.getLocationOnScreen(barLoc)
+        return android.graphics.RectF(
+            barLoc[0].toFloat(),
+            barLoc[1].toFloat(),
+            (barLoc[0] + bar.width).toFloat(),
+            (barLoc[1] + bar.height).toFloat()
+        )
+    }
+
+    private fun captureAndSolve(autoPlayAfter: Boolean, retryForMissingPiece: Boolean = true) {
         if (mediaProjection == null || imageReader == null) {
             toast("Screen capture not ready. Re-launch from app.")
             return
@@ -396,6 +422,14 @@ class FloatingOverlayService : Service() {
                         return@execute
                     }
 
+                    // If we saw fewer than 3 pieces and haven't double-checked yet, wait briefly for slide-in animation to settle
+                    if (retryForMissingPiece && detected.pieces.size in 1..2 && detected.source == "local_cv") {
+                        mainHandler.postDelayed({
+                            captureAndSolve(autoPlayAfter = autoPlayAfter, retryForMissingPiece = false)
+                        }, 240L)
+                        return@execute
+                    }
+
                     if (detected.pieces.isEmpty()) {
                         mainHandler.post {
                             statusText?.text = "No pieces"
@@ -409,7 +443,7 @@ class FloatingOverlayService : Service() {
                     val solveResult = BlockBlastSolver.solve(detected.boardMask, detected.pieces, comboMode)
                     val finalDetected = detected
 
-                    // Ensure at least ~650ms deliberate think window so users can read status clearly
+                    // Ensure at least ~650ms deliberate think window so all 3 blocks are read & shown cleanly
                     val elapsed = android.os.SystemClock.elapsedRealtime() - solveStartMs
                     val remainingThinkMs = (650L - elapsed).coerceAtLeast(0L)
 
@@ -455,9 +489,11 @@ class FloatingOverlayService : Service() {
         }
 
         btnAuto?.text = "Stop"
-        statusText?.text = "Dragging…"
-        val offsetCells = AppPrefs.getDragOffsetCells(this)
-        val xScale = AppPrefs.getDragXScale(this)
+        statusText?.text = "Aiming…"
+        val baseLiftCells = AppPrefs.getDragOffsetCells(this)
+        val gainX = AppPrefs.getDragXScale(this)
+        val gainY = AppPrefs.getDragYScale(this)
+        val autoAim = AppPrefs.isAutoAimEnabled(this)
         val durationMs = AppPrefs.getDragDurationMs(this)
         val holdMs = AppPrefs.getDragHoldMs(this)
         val delayMs = AppPrefs.getAutoDragDelayMs(this)
@@ -465,8 +501,10 @@ class FloatingOverlayService : Service() {
         svc.performSequence(
             game = game,
             steps = result.steps,
-            dragOffsetCells = offsetCells,
-            xDragScale = xScale,
+            baseLiftCells = baseLiftCells,
+            initialGainX = gainX,
+            initialGainY = gainY,
+            autoAimEnabled = autoAim,
             dragDurationMs = durationMs,
             holdBeforeDropMs = holdMs,
             delayBetweenMs = delayMs,
@@ -478,8 +516,72 @@ class FloatingOverlayService : Service() {
                     statusText?.text = "Move ${idx + 1}/${result.steps.size}"
                 }
             },
-            onComplete = { ok, msg ->
+            onAimStatus = { label ->
                 mainHandler.post {
+                    statusText?.text = label
+                }
+            },
+            onBeforeStep = { _, ready ->
+                // Hide guide overlay temporarily and grab a clean baseline of the board BEFORE touching the piece
+                mainHandler.post {
+                    guideOverlay?.visibility = View.INVISIBLE
+                    mainHandler.postDelayed({
+                        clearBaseline()
+                        dragBaselineBitmap = grabLatestBitmap()
+                        ready()
+                    }, 60L)
+                }
+            },
+            onVisionLocate = { step, callback ->
+                // Keep guideOverlay hidden during auto-drag diff so ONLY the moving Block Blast piece shows up
+                val baseline = dragBaselineBitmap
+                if (baseline == null || baseline.isRecycled) {
+                    mainHandler.post { callback(null) }
+                    return@performSequence
+                }
+                val barRect = captureBarScreenRect()
+                val live = grabLatestBitmap()
+                if (live == null) {
+                    mainHandler.post { callback(null) }
+                    return@performSequence
+                }
+                val scaleX = screenWidth.toFloat() / game.screenWidth.toFloat()
+                val scaleY = screenHeight.toFloat() / game.screenHeight.toFloat()
+                val scaledTrayRect = android.graphics.RectF(
+                    step.piece.screenRect.left * scaleX,
+                    step.piece.screenRect.top * scaleY,
+                    step.piece.screenRect.right * scaleX,
+                    step.piece.screenRect.bottom * scaleY
+                )
+                val scaledCellW = game.cellWidth * scaleX
+                worker.execute {
+                    val found = try {
+                        ScreenAnalyzer.detectFloatingPiece(
+                            baseline = baseline,
+                            current = live,
+                            pieceColor = step.piece.argbColor,
+                            sourceTrayRect = scaledTrayRect,
+                            ignoreBarRect = barRect,
+                            boardCellW = scaledCellW,
+                            pieceWidthCells = step.piece.width,
+                            pieceHeightCells = step.piece.height
+                        )
+                    } catch (_: Throwable) {
+                        null
+                    } finally {
+                        live.recycle()
+                    }
+                    mainHandler.post { callback(found) }
+                }
+            },
+            onGainsLearned = { gx, gy ->
+                AppPrefs.setDragXScale(this, gx)
+                AppPrefs.setDragYScale(this, gy)
+            },
+            onComplete = { ok, msg ->
+                worker.execute { clearBaseline() }
+                mainHandler.post {
+                    guideOverlay?.visibility = View.VISIBLE
                     guideOverlay?.clear()
                     lastGame = null
                     lastResult = null
@@ -580,6 +682,7 @@ class FloatingOverlayService : Service() {
     override fun onDestroy() {
         autoLoopRunning = false
         isRunning = false
+        clearBaseline()
         AutoDragAccessibilityService.instance?.cancelPending()
         worker.shutdownNow()
         floatingView?.let { v ->

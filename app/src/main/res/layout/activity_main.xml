@@ -204,32 +204,25 @@
                 android:id="@+id/switchAutoLoop"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="14dp"
+                android:layout_marginBottom="8dp"
                 android:text="Auto-Loop rounds continuously"
                 android:textColor="@color/text_primary"
                 android:textSize="14sp" />
 
-            <TextView
-                android:id="@+id/tvDragOffsetLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Block Drop Height: 4.3 (Auto-set)\nBlock upar gire → RIGHT karo  |  neeche gire → LEFT karo"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
-
-            <SeekBar
-                android:id="@+id/seekDragOffset"
+            <Switch
+                android:id="@+id/switchAutoAim"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="14dp"
-                android:max="65"
-                android:progress="43" />
+                android:layout_marginBottom="12dp"
+                android:text="AI Visual Auto-Aim (auto-detects exact X/Y axis live)"
+                android:textColor="@color/accent_green"
+                android:textSize="14sp" />
 
             <TextView
                 android:id="@+id/tvDragSpeedLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Hold Before Drop: 1.0 sec (drops after holding here)"
+                android:text="Hold After Lock: 0.6 sec (then drop)"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
@@ -237,8 +230,24 @@
                 android:id="@+id/seekDragSpeed"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="14dp"
                 android:max="23"
-                android:progress="8" />
+                android:progress="4" />
+
+            <TextView
+                android:id="@+id/tvDragOffsetLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Initial Lift Backup: 2.3 (Auto-Aim fixes live automatically)"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <SeekBar
+                android:id="@+id/seekDragOffset"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="65"
+                android:progress="23" />
         </LinearLayout>
 
         <!-- Gemini Optional Fallback Card -->
