@@ -201,10 +201,10 @@ object AppPrefs {
             .edit().putLong(KEY_DRAG_DURATION_MS, ms.coerceIn(220L, 1200L)).apply()
     }
 
-    /** Dead-still hold time at target before releasing finger (default 800ms). */
+    /** Dead-still hold time at target before releasing finger (verified best: 200ms = 0.2s). */
     fun getDragHoldMs(ctx: Context): Long =
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .getLong(KEY_DRAG_HOLD_MS, 800L)
+            .getLong(KEY_DRAG_HOLD_MS, 200L)
 
     fun setDragHoldMs(ctx: Context, ms: Long) {
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -214,11 +214,13 @@ object AppPrefs {
     fun resetDragDefaults(ctx: Context) {
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_AUTO_AIM, false)
+            .putBoolean(KEY_COMBO_MODE, true)
+            .putBoolean(KEY_AUTO_LOOP, true)
             .putFloat(KEY_DRAG_OFFSET_CELLS, 2.28f)
             .putFloat(KEY_DRAG_X_SCALE, 1.50f)
             .putFloat(KEY_DRAG_Y_SCALE, 1.50f)
             .putLong(KEY_DRAG_DURATION_MS, 450L)
-            .putLong(KEY_DRAG_HOLD_MS, 800L)
+            .putLong(KEY_DRAG_HOLD_MS, 200L)
             .apply()
     }
 
@@ -243,7 +245,7 @@ object AppPrefs {
 
     fun isAutoLoopEnabled(ctx: Context): Boolean =
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_AUTO_LOOP, false)
+            .getBoolean(KEY_AUTO_LOOP, true)
 
     fun setAutoLoopEnabled(ctx: Context, enabled: Boolean) {
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
