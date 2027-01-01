@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">BlockBlast AI Helper</string>
+    <string name="accessibility_service_label">BlockBlast Auto-Drag</string>
+    <string name="accessibility_service_description">Allows BlockBlast AI Helper to automatically drag puzzle blocks from the tray onto the recommended board cells when you tap Auto.</string>
+</resources>
