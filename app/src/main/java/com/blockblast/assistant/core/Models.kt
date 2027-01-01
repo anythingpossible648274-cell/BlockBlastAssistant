@@ -110,6 +110,7 @@ object AppPrefs {
     private const val KEY_GEMINI_FALLBACK = "gemini_fallback_enabled"
     private const val KEY_GEMINI_MODEL = "gemini_model"
     private const val KEY_DRAG_OFFSET_CELLS = "drag_offset_cells_v2"
+    private const val KEY_DRAG_X_SCALE = "drag_x_scale_v1"
     private const val KEY_DRAG_DURATION_MS = "drag_duration_ms"
     private const val KEY_DRAG_HOLD_MS = "drag_hold_ms"
     private const val KEY_AUTO_DRAG_DELAY_MS = "auto_drag_delay_ms"
@@ -154,6 +155,19 @@ object AppPrefs {
     fun setDragOffsetCells(ctx: Context, cells: Float) {
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit().putFloat(KEY_DRAG_OFFSET_CELLS, cells.coerceIn(0f, 6.5f)).apply()
+    }
+
+    /**
+     * Horizontal drag sensitivity multiplier in Block Blast.
+     * Measured from real gameplay: moving finger by Δx moves the block by ~1.15 * Δx.
+     */
+    fun getDragXScale(ctx: Context): Float =
+        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getFloat(KEY_DRAG_X_SCALE, 1.15f)
+
+    fun setDragXScale(ctx: Context, scale: Float) {
+        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit().putFloat(KEY_DRAG_X_SCALE, scale.coerceIn(0.8f, 1.6f)).apply()
     }
 
     fun getDragDurationMs(ctx: Context): Long =

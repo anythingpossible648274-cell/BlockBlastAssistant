@@ -340,7 +340,7 @@ class FloatingOverlayService : Service() {
             return
         }
 
-        statusText?.text = "Scanning…"
+        statusText?.text = "Thinking…"
         guideOverlay?.visibility = View.INVISIBLE
         floatingView?.visibility = View.INVISIBLE
 
@@ -348,6 +348,7 @@ class FloatingOverlayService : Service() {
             val bitmap = grabLatestBitmap()
             floatingView?.visibility = View.VISIBLE
             guideOverlay?.visibility = View.VISIBLE
+            guideOverlay?.showMessage("Thinking… reading all 3 blocks")
 
             if (bitmap == null) {
                 statusText?.text = "Retry"
@@ -355,6 +356,7 @@ class FloatingOverlayService : Service() {
                 return@postDelayed
             }
 
+            val solveStartMs = android.os.SystemClock.elapsedRealtime()
             worker.execute {
                 try {
                     var detected = ScreenAnalyzer.analyze(bitmap)
@@ -407,7 +409,11 @@ class FloatingOverlayService : Service() {
                     val solveResult = BlockBlastSolver.solve(detected.boardMask, detected.pieces, comboMode)
                     val finalDetected = detected
 
-                    mainHandler.post {
+                    // Ensure at least ~650ms deliberate think window so users can read status clearly
+                    val elapsed = android.os.SystemClock.elapsedRealtime() - solveStartMs
+                    val remainingThinkMs = (650L - elapsed).coerceAtLeast(0L)
+
+                    mainHandler.postDelayed({
                         lastGame = finalDetected
                         lastResult = solveResult
                         guideOverlay?.showSolution(finalDetected, solveResult)
@@ -423,7 +429,7 @@ class FloatingOverlayService : Service() {
                             autoLoopRunning = false
                             btnAuto?.text = "Auto"
                         }
-                    }
+                    }, remainingThinkMs)
                 } catch (t: Throwable) {
                     Log.e(TAG, "captureAndSolve error", t)
                     mainHandler.post {
@@ -436,7 +442,7 @@ class FloatingOverlayService : Service() {
                     bitmap.recycle()
                 }
             }
-        }, 90L)
+        }, 120L)
     }
 
     private fun runAutoDrag(game: DetectedGame, result: SolveResult) {
@@ -451,6 +457,7 @@ class FloatingOverlayService : Service() {
         btnAuto?.text = "Stop"
         statusText?.text = "Dragging…"
         val offsetCells = AppPrefs.getDragOffsetCells(this)
+        val xScale = AppPrefs.getDragXScale(this)
         val durationMs = AppPrefs.getDragDurationMs(this)
         val holdMs = AppPrefs.getDragHoldMs(this)
         val delayMs = AppPrefs.getAutoDragDelayMs(this)
@@ -459,6 +466,7 @@ class FloatingOverlayService : Service() {
             game = game,
             steps = result.steps,
             dragOffsetCells = offsetCells,
+            xDragScale = xScale,
             dragDurationMs = durationMs,
             holdBeforeDropMs = holdMs,
             delayBetweenMs = delayMs,

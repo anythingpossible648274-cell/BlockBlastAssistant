@@ -59,6 +59,7 @@ class AutoDragAccessibilityService : AccessibilityService() {
         game: DetectedGame,
         steps: List<MoveStep>,
         dragOffsetCells: Float,
+        xDragScale: Float = 1.15f,
         dragDurationMs: Long,
         holdBeforeDropMs: Long = 1000L,
         delayBetweenMs: Long,
@@ -81,6 +82,7 @@ class AutoDragAccessibilityService : AccessibilityService() {
         val boardTop = game.boardRect.top * scaleY
         val cellW = (game.boardRect.width() * scaleX) / 8f
         val cellH = (game.boardRect.height() * scaleY) / 8f
+        val safeXScale = xDragScale.coerceIn(0.8f, 1.6f)
 
         fun runNext(index: Int) {
             if (cancelled) {
@@ -104,8 +106,9 @@ class AutoDragAccessibilityService : AccessibilityService() {
             val targetPieceCenterX = boardLeft + (step.targetCol + step.piece.width / 2f) * cellW
             val targetPieceCenterY = boardTop + (step.targetRow + step.piece.height / 2f) * cellH
 
-            // Block Blast lifts the piece upward relative to finger touch point while dragging
-            val fingerEndX = targetPieceCenterX.coerceIn(10f, screenWidth - 10f)
+            // Block Blast amplifies horizontal drag delta (~1.15x) AND lifts the piece ~4.3 cells above finger.
+            val compensatedFingerX = startX + (targetPieceCenterX - startX) / safeXScale
+            val fingerEndX = compensatedFingerX.coerceIn(10f, screenWidth - 10f)
             val fingerEndY = (targetPieceCenterY + dragOffsetCells * cellH).coerceIn(10f, screenHeight - 10f)
 
             dispatchSmoothDrag(
