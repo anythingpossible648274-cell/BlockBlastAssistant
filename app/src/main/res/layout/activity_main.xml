@@ -55,7 +55,7 @@
             android:id="@+id/btnToggleOverlay"
             android:layout_width="match_parent"
             android:layout_height="54dp"
-            android:layout_marginBottom="16dp"
+            android:layout_marginBottom="12dp"
             android:backgroundTint="@color/accent_green"
             android:text="Start Floating Assistant"
             android:textAllCaps="false"
@@ -63,6 +63,17 @@
             android:textSize="16sp"
             android:textStyle="bold"
             app:cornerRadius="14dp" />
+
+        <TextView
+            android:id="@+id/tvLastError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:background="#3B1D1D"
+            android:padding="12dp"
+            android:textColor="#FCA5A5"
+            android:textSize="12sp"
+            android:visibility="gone" />
 
         <!-- Permissions Card -->
         <LinearLayout

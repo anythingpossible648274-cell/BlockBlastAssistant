@@ -191,4 +191,15 @@ object AppPrefs {
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_AUTO_LOOP, enabled).apply()
     }
+
+    private const val KEY_LAST_ERROR = "last_service_error"
+
+    fun getLastError(ctx: Context): String =
+        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_ERROR, "") ?: ""
+
+    fun setLastError(ctx: Context, error: String) {
+        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit().putString(KEY_LAST_ERROR, error).apply()
+    }
 }

@@ -27,6 +27,7 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
 
     private lateinit var btnToggleOverlay: Button
+    private lateinit var tvLastError: TextView
     private lateinit var tvOverlayPermStatus: TextView
     private lateinit var tvAccessPermStatus: TextView
     private lateinit var btnGrantOverlay: Button
@@ -45,13 +46,19 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            AppPrefs.setLastError(this, "")
             val svcIntent = Intent(this, FloatingOverlayService::class.java).apply {
                 putExtra(FloatingOverlayService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(FloatingOverlayService.EXTRA_RESULT_DATA, result.data)
             }
-            ContextCompat.startForegroundService(this, svcIntent)
-            Toast.makeText(this, "Floating helper started — open Block Blast!", Toast.LENGTH_SHORT).show()
-            updateUiState()
+            try {
+                ContextCompat.startForegroundService(this, svcIntent)
+                Toast.makeText(this, "Starting floating helper…", Toast.LENGTH_SHORT).show()
+            } catch (t: Throwable) {
+                AppPrefs.setLastError(this, "Start failed: ${t.javaClass.simpleName}: ${t.message}")
+                Toast.makeText(this, "Failed: ${t.message}", Toast.LENGTH_LONG).show()
+            }
+            btnToggleOverlay.postDelayed({ updateUiState() }, 450L)
         } else {
             Toast.makeText(this, "Screen capture permission is required", Toast.LENGTH_SHORT).show()
         }
@@ -66,6 +73,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         btnToggleOverlay = findViewById(R.id.btnToggleOverlay)
+        tvLastError = findViewById(R.id.tvLastError)
         tvOverlayPermStatus = findViewById(R.id.tvOverlayPermStatus)
         tvAccessPermStatus = findViewById(R.id.tvAccessPermStatus)
         btnGrantOverlay = findViewById(R.id.btnGrantOverlay)
@@ -211,12 +219,33 @@ class MainActivity : AppCompatActivity() {
         )
         btnGrantOverlay.text = if (hasOverlay) "OK" else "Grant"
 
-        val hasAccess = AutoDragAccessibilityService.isConnected()
-        tvAccessPermStatus.text = if (hasAccess) "Enabled (Auto-Drag ready)" else "Off — needed only for Auto-Drag"
-        tvAccessPermStatus.setTextColor(
-            ContextCompat.getColor(this, if (hasAccess) R.color.accent_green else R.color.text_secondary)
-        )
-        btnGrantAccess.text = if (hasAccess) "On" else "Enable"
+        val isConnected = AutoDragAccessibilityService.isConnected()
+        val isEnabledInSettings = AutoDragAccessibilityService.isEnabledInSettings(this)
+        when {
+            isConnected -> {
+                tvAccessPermStatus.text = "Enabled (Auto-Drag ready)"
+                tvAccessPermStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_green))
+                btnGrantAccess.text = "On"
+            }
+            isEnabledInSettings -> {
+                tvAccessPermStatus.text = "On in Settings — toggle Off & On to reconnect"
+                tvAccessPermStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_amber))
+                btnGrantAccess.text = "Fix"
+            }
+            else -> {
+                tvAccessPermStatus.text = "Off — needed only for Auto-Drag"
+                tvAccessPermStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+                btnGrantAccess.text = "Enable"
+            }
+        }
+
+        val lastErr = AppPrefs.getLastError(this)
+        if (lastErr.isNotBlank()) {
+            tvLastError.text = "Last error: $lastErr"
+            tvLastError.visibility = android.view.View.VISIBLE
+        } else {
+            tvLastError.visibility = android.view.View.GONE
+        }
 
         if (FloatingOverlayService.isRunning) {
             btnToggleOverlay.text = "Stop Floating Assistant"

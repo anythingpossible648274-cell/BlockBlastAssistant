@@ -170,5 +170,19 @@ class AutoDragAccessibilityService : AccessibilityService() {
             private set
 
         fun isConnected(): Boolean = instance != null
+
+        fun isEnabledInSettings(context: android.content.Context): Boolean {
+            val enabled = android.provider.Settings.Secure.getString(
+                context.contentResolver,
+                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: return false
+            val target = "${context.packageName}/${AutoDragAccessibilityService::class.java.name}"
+            val shortTarget = "${context.packageName}/${AutoDragAccessibilityService::class.java.canonicalName}"
+            return enabled.split(':').any {
+                it.equals(target, ignoreCase = true) ||
+                    it.equals(shortTarget, ignoreCase = true) ||
+                    (it.startsWith("${context.packageName}/") && it.endsWith(AutoDragAccessibilityService::class.java.simpleName))
+            }
+        }
     }
 }

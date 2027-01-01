@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -19,17 +20,20 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.util.DisplayMetrics
+import android.util.Log
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.blockblast.assistant.MainActivity
 import com.blockblast.assistant.R
 import com.blockblast.assistant.ai.GeminiVisionFallback
@@ -43,19 +47,19 @@ import java.util.concurrent.Executors
 
 /**
  * Foreground service hosting:
- *  - MediaProjection screen capture
+ *  - MediaProjection screen capture (Android 14+ compliant startForeground ordering)
  *  - Draggable floating action pill (Solve / Auto / Clear / Close)
  *  - Click-through [GuideOverlayView] rendering the 1 -> 2 -> 3 optimal moves
  */
 class FloatingOverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
-    private lateinit var guideOverlay: GuideOverlayView
-    private lateinit var floatingView: View
-    private lateinit var floatingParams: WindowManager.LayoutParams
-    private lateinit var statusText: TextView
-    private lateinit var btnSolve: Button
-    private lateinit var btnAuto: Button
+    private var guideOverlay: GuideOverlayView? = null
+    private var floatingView: View? = null
+    private var floatingParams: WindowManager.LayoutParams? = null
+    private var statusText: TextView? = null
+    private var btnSolve: TextView? = null
+    private var btnAuto: TextView? = null
 
     private var mediaProjection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -72,23 +76,15 @@ class FloatingOverlayService : Service() {
     private var lastResult: SolveResult? = null
     @Volatile
     private var autoLoopRunning = false
+    private var overlaysAdded = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val metrics = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        windowManager.defaultDisplay.getRealMetrics(metrics)
-        screenWidth = metrics.widthPixels
-        screenHeight = metrics.heightPixels
-        screenDensity = metrics.densityDpi
-
+        updateScreenMetrics()
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification())
-        setupOverlays()
-        isRunning = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -106,16 +102,83 @@ class FloatingOverlayService : Service() {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         }
 
-        if (resultCode == Activity.RESULT_OK && data != null && mediaProjection == null) {
-            initMediaProjection(resultCode, data)
+        // Android 14+ requires a valid MediaProjection token BEFORE startForeground(mediaProjection).
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            if (!isRunning) {
+                reportError("Missing screen capture permission data. Please start from the app.")
+                stopSelf()
+            }
+            return START_NOT_STICKY
         }
 
-        return START_STICKY
+        if (!Settings.canDrawOverlays(this)) {
+            reportError("Display Over Other Apps permission is not granted.")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        try {
+            val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), fgsType)
+        } catch (t: Throwable) {
+            Log.e(TAG, "startForeground failed", t)
+            reportError("Could not start foreground service: ${t.javaClass.simpleName}: ${t.message}")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        try {
+            if (!overlaysAdded) {
+                setupOverlays()
+                overlaysAdded = true
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "setupOverlays failed", t)
+            reportError("Could not show floating button: ${t.javaClass.simpleName}: ${t.message}")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        try {
+            if (mediaProjection == null) {
+                initMediaProjection(resultCode, data)
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "initMediaProjection failed", t)
+            reportError("Could not start screen capture: ${t.javaClass.simpleName}: ${t.message}")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        AppPrefs.setLastError(this, "")
+        isRunning = true
+        return START_NOT_STICKY
+    }
+
+    private fun updateScreenMetrics() {
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealMetrics(metrics)
+        screenDensity = metrics.densityDpi
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windowManager.currentWindowMetrics.bounds
+            screenWidth = bounds.width().coerceAtLeast(1)
+            screenHeight = bounds.height().coerceAtLeast(1)
+        } else {
+            screenWidth = metrics.widthPixels.coerceAtLeast(1)
+            screenHeight = metrics.heightPixels.coerceAtLeast(1)
+        }
     }
 
     private fun initMediaProjection(resultCode: Int, data: Intent) {
         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val projection = mpm.getMediaProjection(resultCode, data)
+            ?: throw IllegalStateException("MediaProjection returned null")
         mediaProjection = projection
 
         projection.registerCallback(object : MediaProjection.Callback() {
@@ -140,7 +203,7 @@ class FloatingOverlayService : Service() {
             null,
             mainHandler
         )
-        statusText.text = "Ready"
+        statusText?.text = "Ready"
     }
 
     private fun setupOverlays() {
@@ -152,7 +215,7 @@ class FloatingOverlayService : Service() {
         }
 
         // Fullscreen click-through guide overlay
-        guideOverlay = GuideOverlayView(this)
+        val guide = GuideOverlayView(this)
         val guideParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -163,11 +226,13 @@ class FloatingOverlayService : Service() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         )
-        windowManager.addView(guideOverlay, guideParams)
+        windowManager.addView(guide, guideParams)
+        guideOverlay = guide
 
-        // Draggable floating control pill
-        floatingView = LayoutInflater.from(this).inflate(R.layout.overlay_floating_bar, null)
-        floatingParams = WindowManager.LayoutParams(
+        // Inflate floating bar using a themed wrapper so styles resolve cleanly on all OEM ROMs
+        val themedCtx = ContextThemeWrapper(this, R.style.Theme_BlockBlastAssistant)
+        val bar = LayoutInflater.from(themedCtx).inflate(R.layout.overlay_floating_bar, null)
+        val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType,
@@ -179,29 +244,29 @@ class FloatingOverlayService : Service() {
             y = (screenHeight * 0.14f).toInt()
         }
 
-        statusText = floatingView.findViewById(R.id.tvOverlayStatus)
-        btnSolve = floatingView.findViewById(R.id.btnOverlaySolve)
-        btnAuto = floatingView.findViewById(R.id.btnOverlayAuto)
-        val btnClear = floatingView.findViewById<ImageButton>(R.id.btnOverlayClear)
-        val btnClose = floatingView.findViewById<ImageButton>(R.id.btnOverlayClose)
-        val dragHandle = floatingView.findViewById<View>(R.id.overlayDragHandle)
+        statusText = bar.findViewById(R.id.tvOverlayStatus)
+        btnSolve = bar.findViewById(R.id.btnOverlaySolve)
+        btnAuto = bar.findViewById(R.id.btnOverlayAuto)
+        val btnClear = bar.findViewById<ImageButton>(R.id.btnOverlayClear)
+        val btnClose = bar.findViewById<ImageButton>(R.id.btnOverlayClose)
+        val dragHandle = bar.findViewById<View>(R.id.overlayDragHandle)
 
-        btnSolve.setOnClickListener {
+        btnSolve?.setOnClickListener {
             captureAndSolve(autoPlayAfter = false)
         }
 
-        btnAuto.setOnClickListener {
+        btnAuto?.setOnClickListener {
             if (autoLoopRunning || AutoDragAccessibilityService.instance?.isBusy() == true) {
                 autoLoopRunning = false
                 AutoDragAccessibilityService.instance?.cancelPending()
-                statusText.text = "Stopped"
-                btnAuto.text = "Auto"
+                statusText?.text = "Stopped"
+                btnAuto?.text = "Auto"
                 return@setOnClickListener
             }
 
             if (!AutoDragAccessibilityService.isConnected()) {
                 toast("Enable Auto-Drag Accessibility Service in the app first")
-                statusText.text = "No Access."
+                statusText?.text = "No Access."
                 return@setOnClickListener
             }
 
@@ -218,8 +283,8 @@ class FloatingOverlayService : Service() {
         btnClear.setOnClickListener {
             lastGame = null
             lastResult = null
-            guideOverlay.clear()
-            statusText.text = "Ready"
+            guideOverlay?.clear()
+            statusText?.text = "Ready"
         }
 
         btnClose.setOnClickListener {
@@ -227,7 +292,9 @@ class FloatingOverlayService : Service() {
         }
 
         enableDragging(dragHandle)
-        windowManager.addView(floatingView, floatingParams)
+        windowManager.addView(bar, params)
+        floatingView = bar
+        floatingParams = params
     }
 
     private fun enableDragging(handle: View) {
@@ -237,18 +304,23 @@ class FloatingOverlayService : Service() {
         var touchY = 0f
 
         handle.setOnTouchListener { _, event ->
+            val params = floatingParams ?: return@setOnTouchListener false
+            val bar = floatingView ?: return@setOnTouchListener false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    initX = floatingParams.x
-                    initY = floatingParams.y
+                    initX = params.x
+                    initY = params.y
                     touchX = event.rawX
                     touchY = event.rawY
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    floatingParams.x = initX + (event.rawX - touchX).toInt()
-                    floatingParams.y = initY + (event.rawY - touchY).toInt()
-                    windowManager.updateViewLayout(floatingView, floatingParams)
+                    params.x = initX + (event.rawX - touchX).toInt()
+                    params.y = initY + (event.rawY - touchY).toInt()
+                    try {
+                        windowManager.updateViewLayout(bar, params)
+                    } catch (_: Exception) {
+                    }
                     true
                 }
                 else -> false
@@ -262,91 +334,100 @@ class FloatingOverlayService : Service() {
             return
         }
 
-        statusText.text = "Scanning…"
-        // Temporarily hide overlay & floating bar so they don't pollute the screenshot
-        guideOverlay.visibility = View.INVISIBLE
-        floatingView.visibility = View.INVISIBLE
+        statusText?.text = "Scanning…"
+        guideOverlay?.visibility = View.INVISIBLE
+        floatingView?.visibility = View.INVISIBLE
 
         mainHandler.postDelayed({
             val bitmap = grabLatestBitmap()
-            floatingView.visibility = View.VISIBLE
-            guideOverlay.visibility = View.VISIBLE
+            floatingView?.visibility = View.VISIBLE
+            guideOverlay?.visibility = View.VISIBLE
 
             if (bitmap == null) {
-                statusText.text = "Retry"
-                guideOverlay.showMessage("Could not grab frame — tap Solve again")
+                statusText?.text = "Retry"
+                guideOverlay?.showMessage("Could not grab frame — tap Solve again")
                 return@postDelayed
             }
 
             worker.execute {
-                var detected = ScreenAnalyzer.analyze(bitmap)
-                val apiKey = AppPrefs.getGeminiApiKey(this)
-                val useGeminiFallback = AppPrefs.isGeminiFallbackEnabled(this) && apiKey.isNotBlank()
+                try {
+                    var detected = ScreenAnalyzer.analyze(bitmap)
+                    val apiKey = AppPrefs.getGeminiApiKey(this)
+                    val useGeminiFallback = AppPrefs.isGeminiFallbackEnabled(this) && apiKey.isNotBlank()
 
-                // Fallback to Gemini Vision if local CV couldn't find board/pieces cleanly
-                if ((detected == null || (detected.pieces.isEmpty() && !detected.isAnimating)) && useGeminiFallback) {
-                    mainHandler.post { statusText.text = "Gemini…" }
-                    val geminiDetected = GeminiVisionFallback.analyzeWithGemini(
-                        bitmap = bitmap,
-                        apiKey = apiKey,
-                        model = AppPrefs.getGeminiModel(this),
-                        fallbackBoardRect = detected?.boardRect
-                    )
-                    if (geminiDetected != null) {
-                        detected = geminiDetected
-                    }
-                }
-
-                bitmap.recycle()
-
-                if (detected == null) {
-                    mainHandler.post {
-                        statusText.text = "No board"
-                        guideOverlay.showMessage("Board not detected — open Block Blast")
-                        autoLoopRunning = false
-                    }
-                    return@execute
-                }
-
-                if (detected.isAnimating) {
-                    mainHandler.post {
-                        statusText.text = "Wait…"
-                        guideOverlay.showMessage("Line-clear animation active — retry in 1s")
-                        if (autoPlayAfter && autoLoopRunning) {
-                            mainHandler.postDelayed({ captureAndSolve(autoPlayAfter = true) }, 900L)
+                    if ((detected == null || (detected.pieces.isEmpty() && !detected.isAnimating)) && useGeminiFallback) {
+                        mainHandler.post { statusText?.text = "Gemini…" }
+                        val geminiDetected = GeminiVisionFallback.analyzeWithGemini(
+                            bitmap = bitmap,
+                            apiKey = apiKey,
+                            model = AppPrefs.getGeminiModel(this),
+                            fallbackBoardRect = detected?.boardRect
+                        )
+                        if (geminiDetected != null) {
+                            detected = geminiDetected
                         }
                     }
-                    return@execute
-                }
 
-                if (detected.pieces.isEmpty()) {
+                    if (detected == null) {
+                        mainHandler.post {
+                            statusText?.text = "No board"
+                            guideOverlay?.showMessage("Board not detected — open Block Blast")
+                            autoLoopRunning = false
+                        }
+                        return@execute
+                    }
+
+                    if (detected.isAnimating) {
+                        mainHandler.post {
+                            statusText?.text = "Wait…"
+                            guideOverlay?.showMessage("Line-clear animation active — retry in 1s")
+                            if (autoPlayAfter && autoLoopRunning) {
+                                mainHandler.postDelayed({ captureAndSolve(autoPlayAfter = true) }, 900L)
+                            }
+                        }
+                        return@execute
+                    }
+
+                    if (detected.pieces.isEmpty()) {
+                        mainHandler.post {
+                            statusText?.text = "No pieces"
+                            guideOverlay?.showMessage("No tray pieces detected")
+                            autoLoopRunning = false
+                        }
+                        return@execute
+                    }
+
+                    val comboMode = AppPrefs.isComboMode(this)
+                    val solveResult = BlockBlastSolver.solve(detected.boardMask, detected.pieces, comboMode)
+                    val finalDetected = detected
+
                     mainHandler.post {
-                        statusText.text = "No pieces"
-                        guideOverlay.showMessage("No tray pieces detected")
+                        lastGame = finalDetected
+                        lastResult = solveResult
+                        guideOverlay?.showSolution(finalDetected, solveResult)
+                        statusText?.text = if (solveResult.totalLinesCleared > 0) {
+                            "+${solveResult.totalLinesCleared}L"
+                        } else {
+                            "${solveResult.solveTimeMs}ms"
+                        }
+
+                        if (autoPlayAfter && solveResult.steps.isNotEmpty()) {
+                            runAutoDrag(finalDetected, solveResult)
+                        } else if (solveResult.steps.isEmpty()) {
+                            autoLoopRunning = false
+                            btnAuto?.text = "Auto"
+                        }
+                    }
+                } catch (t: Throwable) {
+                    Log.e(TAG, "captureAndSolve error", t)
+                    mainHandler.post {
+                        statusText?.text = "Error"
+                        guideOverlay?.showMessage("Analysis failed: ${t.javaClass.simpleName}")
                         autoLoopRunning = false
+                        btnAuto?.text = "Auto"
                     }
-                    return@execute
-                }
-
-                val comboMode = AppPrefs.isComboMode(this)
-                val solveResult = BlockBlastSolver.solve(detected.boardMask, detected.pieces, comboMode)
-
-                mainHandler.post {
-                    lastGame = detected
-                    lastResult = solveResult
-                    guideOverlay.showSolution(detected, solveResult)
-                    statusText.text = if (solveResult.totalLinesCleared > 0) {
-                        "+${solveResult.totalLinesCleared}L"
-                    } else {
-                        "${solveResult.solveTimeMs}ms"
-                    }
-
-                    if (autoPlayAfter && solveResult.steps.isNotEmpty()) {
-                        runAutoDrag(detected, solveResult)
-                    } else if (solveResult.steps.isEmpty()) {
-                        autoLoopRunning = false
-                        btnAuto.text = "Auto"
-                    }
+                } finally {
+                    bitmap.recycle()
                 }
             }
         }, 90L)
@@ -357,12 +438,12 @@ class FloatingOverlayService : Service() {
         if (svc == null) {
             toast("Accessibility Service disconnected")
             autoLoopRunning = false
-            btnAuto.text = "Auto"
+            btnAuto?.text = "Auto"
             return
         }
 
-        btnAuto.text = "Stop"
-        statusText.text = "Dragging…"
+        btnAuto?.text = "Stop"
+        statusText?.text = "Dragging…"
         val offsetCells = AppPrefs.getDragOffsetCells(this)
         val durationMs = AppPrefs.getDragDurationMs(this)
         val delayMs = AppPrefs.getAutoDragDelayMs(this)
@@ -377,23 +458,23 @@ class FloatingOverlayService : Service() {
             screenHeight = screenHeight,
             onStepStarted = { idx ->
                 mainHandler.post {
-                    guideOverlay.setActiveStep(idx)
-                    statusText.text = "Move ${idx + 1}/${result.steps.size}"
+                    guideOverlay?.setActiveStep(idx)
+                    statusText?.text = "Move ${idx + 1}/${result.steps.size}"
                 }
             },
             onComplete = { ok, msg ->
                 mainHandler.post {
-                    guideOverlay.clear()
+                    guideOverlay?.clear()
                     lastGame = null
                     lastResult = null
                     if (ok && autoLoopRunning && AppPrefs.isAutoLoopEnabled(this)) {
-                        statusText.text = "Next…"
+                        statusText?.text = "Next…"
                         mainHandler.postDelayed({
                             if (autoLoopRunning) captureAndSolve(autoPlayAfter = true)
                         }, 1100L)
                     } else {
-                        btnAuto.text = "Auto"
-                        statusText.text = if (ok) "Done" else "Stopped"
+                        btnAuto?.text = "Auto"
+                        statusText?.text = if (ok) "Done" else "Stopped"
                         if (!ok) toast(msg)
                     }
                 }
@@ -403,7 +484,12 @@ class FloatingOverlayService : Service() {
 
     private fun grabLatestBitmap(): Bitmap? {
         val reader = imageReader ?: return null
-        val image = reader.acquireLatestImage() ?: return null
+        val image = try {
+            reader.acquireLatestImage()
+        } catch (_: Exception) {
+            null
+        } ?: return null
+
         return try {
             val plane = image.planes[0]
             val buffer = plane.buffer
@@ -464,30 +550,57 @@ class FloatingOverlayService : Service() {
             .build()
     }
 
+    private fun reportError(msg: String) {
+        AppPrefs.setLastError(this, msg)
+        mainHandler.post {
+            Toast.makeText(applicationContext, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun toast(msg: String) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
     }
 
     override fun onDestroy() {
         autoLoopRunning = false
+        isRunning = false
         AutoDragAccessibilityService.instance?.cancelPending()
         worker.shutdownNow()
+        floatingView?.let { v ->
+            try {
+                windowManager.removeView(v)
+            } catch (_: Exception) {
+            }
+        }
+        guideOverlay?.let { v ->
+            try {
+                windowManager.removeView(v)
+            } catch (_: Exception) {
+            }
+        }
+        floatingView = null
+        guideOverlay = null
+        overlaysAdded = false
         try {
-            windowManager.removeView(floatingView)
+            virtualDisplay?.release()
         } catch (_: Exception) {
         }
         try {
-            windowManager.removeView(guideOverlay)
+            imageReader?.close()
         } catch (_: Exception) {
         }
-        virtualDisplay?.release()
-        imageReader?.close()
-        mediaProjection?.stop()
-        isRunning = false
+        try {
+            mediaProjection?.stop()
+        } catch (_: Exception) {
+        }
+        virtualDisplay = null
+        imageReader = null
+        mediaProjection = null
         super.onDestroy()
     }
 
     companion object {
+        private const val TAG = "FloatingOverlayService"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
         const val ACTION_STOP = "com.blockblast.assistant.STOP"

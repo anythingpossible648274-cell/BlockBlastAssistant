@@ -3,6 +3,7 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_floating_pill"
+    android:elevation="8dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="10dp"
@@ -34,36 +35,34 @@
         android:textSize="12sp"
         android:textStyle="bold" />
 
-    <Button
+    <TextView
         android:id="@+id/btnOverlaySolve"
         android:layout_width="wrap_content"
         android:layout_height="34dp"
         android:layout_marginEnd="6dp"
-        android:backgroundTint="#00E676"
-        android:insetTop="0dp"
-        android:insetBottom="0dp"
-        android:minWidth="0dp"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
+        android:background="@drawable/bg_btn_solve"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
         android:text="Solve"
-        android:textAllCaps="false"
         android:textColor="#0F172A"
         android:textSize="12sp"
         android:textStyle="bold" />
 
-    <Button
+    <TextView
         android:id="@+id/btnOverlayAuto"
         android:layout_width="wrap_content"
         android:layout_height="34dp"
         android:layout_marginEnd="4dp"
-        android:backgroundTint="#38BDF8"
-        android:insetTop="0dp"
-        android:insetBottom="0dp"
-        android:minWidth="0dp"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
+        android:background="@drawable/bg_btn_auto"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
         android:text="Auto"
-        android:textAllCaps="false"
         android:textColor="#0F172A"
         android:textSize="12sp"
         android:textStyle="bold" />
@@ -72,8 +71,10 @@
         android:id="@+id/btnOverlayClear"
         android:layout_width="30dp"
         android:layout_height="30dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
+        android:background="@android:color/transparent"
         android:contentDescription="Clear overlay"
+        android:padding="4dp"
+        android:scaleType="centerInside"
         android:src="@android:drawable/ic_menu_revert"
         android:tint="#CBD5E1" />
 
@@ -81,8 +82,10 @@
         android:id="@+id/btnOverlayClose"
         android:layout_width="30dp"
         android:layout_height="30dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
+        android:background="@android:color/transparent"
         android:contentDescription="Close floating bar"
+        android:padding="4dp"
+        android:scaleType="centerInside"
         android:src="@android:drawable/ic_menu_close_clear_cancel"
         android:tint="#FF5252" />
 
