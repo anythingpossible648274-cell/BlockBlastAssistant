@@ -90,14 +90,24 @@ class GuideOverlayView(context: Context) : View(context) {
         invalidate()
     }
 
+    private val winLoc = IntArray(2)
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
 
         val g = game
         val res = result
         if (g != null && res != null) {
-            val scaleX = width.toFloat() / g.screenWidth.toFloat()
-            val scaleY = height.toFloat() / g.screenHeight.toFloat()
+            // Convert true screen coordinates (from MediaProjection) into this view's local coords.
+            getLocationOnScreen(winLoc)
+            val offsetX = winLoc[0].toFloat()
+            val offsetY = winLoc[1].toFloat()
+
+            canvas.save()
+            canvas.translate(-offsetX, -offsetY)
+
+            val scaleX = 1f
+            val scaleY = 1f
 
             val boardRect = RectF(
                 g.boardRect.left * scaleX,
@@ -125,6 +135,8 @@ class GuideOverlayView(context: Context) : View(context) {
                 drawStepCells(canvas, step, boardRect, cellW, cellH, baseColor, isHighlighted)
                 drawTrayBadge(canvas, step, scaleX, scaleY, baseColor, isHighlighted)
             }
+
+            canvas.restore()
         }
 
         // Draw compact status pill near top-center

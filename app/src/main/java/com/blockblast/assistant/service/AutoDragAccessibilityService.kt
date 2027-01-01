@@ -134,17 +134,81 @@ class AutoDragAccessibilityService : AccessibilityService() {
         durationMs: Long,
         callback: (Boolean) -> Unit
     ) {
-        val midX = (startX + endX) / 2f + if (abs(endX - startX) > 40f) 0f else 8f
-        val midY = (startY + endY) / 2f
+        val moveMs = durationMs.coerceIn(220L, 1200L)
 
-        val path = Path().apply {
-            moveTo(startX, startY)
-            quadTo(midX, midY, endX, endY)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            // Phase 1: Press and hold briefly so the game reliably picks up the tray piece
+            val grabPath = Path().apply {
+                moveTo(startX, startY)
+                lineTo(startX, startY + 1f)
+            }
+            val grabStroke = GestureDescription.StrokeDescription(grabPath, 0L, 90L, true)
+
+            val grabGesture = GestureDescription.Builder().addStroke(grabStroke).build()
+            val okGrab = dispatchGesture(
+                grabGesture,
+                object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        // Phase 2: Smooth straight drag to target finger position
+                        val movePath = Path().apply {
+                            moveTo(startX, startY + 1f)
+                            lineTo(endX, endY)
+                        }
+                        val moveStroke = grabStroke.continueStroke(movePath, 0L, moveMs, true)
+                        val moveGesture = GestureDescription.Builder().addStroke(moveStroke).build()
+                        val okMove = dispatchGesture(
+                            moveGesture,
+                            object : GestureResultCallback() {
+                                override fun onCompleted(gestureDescription: GestureDescription?) {
+                                    // Phase 3: Hold still briefly so Block Blast locks snap preview before release
+                                    val holdPath = Path().apply {
+                                        moveTo(endX, endY)
+                                        lineTo(endX, endY)
+                                    }
+                                    val holdStroke = moveStroke.continueStroke(holdPath, 0L, 150L, false)
+                                    val holdGesture = GestureDescription.Builder().addStroke(holdStroke).build()
+                                    val okHold = dispatchGesture(
+                                        holdGesture,
+                                        object : GestureResultCallback() {
+                                            override fun onCompleted(gestureDescription: GestureDescription?) {
+                                                callback(true)
+                                            }
+
+                                            override fun onCancelled(gestureDescription: GestureDescription?) {
+                                                callback(false)
+                                            }
+                                        },
+                                        handler
+                                    )
+                                    if (!okHold) callback(false)
+                                }
+
+                                override fun onCancelled(gestureDescription: GestureDescription?) {
+                                    callback(false)
+                                }
+                            },
+                            handler
+                        )
+                        if (!okMove) callback(false)
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        callback(false)
+                    }
+                },
+                handler
+            )
+            if (!okGrab) callback(false)
+            return
         }
 
-        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(180L, 1200L))
+        // Fallback for Android 7.0/7.1
+        val path = Path().apply {
+            moveTo(startX, startY)
+            lineTo(endX, endY)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, moveMs)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
-
         val dispatched = dispatchGesture(
             gesture,
             object : GestureResultCallback() {
@@ -158,7 +222,6 @@ class AutoDragAccessibilityService : AccessibilityService() {
             },
             handler
         )
-
         if (!dispatched) {
             callback(false)
         }
