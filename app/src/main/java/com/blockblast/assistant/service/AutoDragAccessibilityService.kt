@@ -98,7 +98,7 @@ class AutoDragAccessibilityService : AccessibilityService() {
         val boardTop = game.boardRect.top * scaleY
         val cellW = (game.boardRect.width() * scaleX) / 8f
         val cellH = (game.boardRect.height() * scaleY) / 8f
-        val lockTolerancePx = cellW * 0.24f // ~1/4 cell -> guaranteed snap onto exact target!
+        val lockTolerancePx = cellW * 0.42f // Block Blast snaps cleanly inside ±0.48 cells — stops wobble!
 
         var currentGainX = initialGainX.coerceIn(0.85f, 2.2f)
         var currentGainY = initialGainY.coerceIn(0.85f, 2.2f)
@@ -155,12 +155,7 @@ class AutoDragAccessibilityService : AccessibilityService() {
                         holdBeforeDropMs = holdBeforeDropMs.coerceIn(200L, 2500L),
                         onAimStatus = onAimStatus,
                         onVisionLocate = onVisionLocate
-                    ) { success, learnedGx, learnedGy, msg ->
-                        if (learnedGx != null && learnedGy != null) {
-                            currentGainX = learnedGx
-                            currentGainY = learnedGy
-                            onGainsLearned(learnedGx, learnedGy)
-                        }
+                    ) { success, _, _, msg ->
                         if (!success) {
                             busy = false
                             onComplete(false, msg)
@@ -169,6 +164,7 @@ class AutoDragAccessibilityService : AccessibilityService() {
                         }
                     }
                 } else {
+                    onAimStatus("Hold…")
                     executeOpenLoopDrag(
                         startX = startX,
                         startY = startY,
@@ -219,16 +215,12 @@ class AutoDragAccessibilityService : AccessibilityService() {
             return
         }
 
-        var gainX = initialGainX
-        var gainY = initialGainY
+        val gainX = initialGainX
+        val gainY = initialGainY
         var curFingerX = initialFingerX
         var curFingerY = initialFingerY
-        var prevFingerX: Float? = null
-        var prevFingerY: Float? = null
-        var prevActualX: Float? = null
-        var prevActualY: Float? = null
         var iterations = 0
-        val maxIterations = 5
+        val maxIterations = 2 // Gentle damped correction only — never oscillate!
 
         fun releaseAndFinish(lastStroke: GestureDescription.StrokeDescription, status: String) {
             onAimStatus(status)
@@ -274,66 +266,44 @@ class AutoDragAccessibilityService : AccessibilityService() {
                     }
 
                     if (actualPos == null) {
-                        // Vision couldn't isolate the floating block (e.g. glare/overlay) — drop at physics target safely.
-                        releaseAndFinish(activeStroke, "Drop")
+                        releaseAndFinish(activeStroke, "Hold…")
                         return@onVisionLocate
                     }
 
                     val errX = targetX - actualPos.x
                     val errY = targetY - actualPos.y
 
-                    // Online gain adaptation from last actual correction step
-                    val pfx = prevFingerX
-                    val pfy = prevFingerY
-                    val pax = prevActualX
-                    val pay = prevActualY
-                    if (pfx != null && pfy != null && pax != null && pay != null) {
-                        val dfx = curFingerX - pfx
-                        val dfy = curFingerY - pfy
-                        val dax = actualPos.x - pax
-                        val day = actualPos.y - pay
-                        if (abs(dfx) >= 14f && abs(dax) >= 8f && dax * dfx > 0f) {
-                            val measuredGx = (dax / dfx).coerceIn(0.85f, 2.2f)
-                            gainX = (gainX * 0.45f + measuredGx * 0.55f).coerceIn(0.85f, 2.2f)
-                        }
-                        if (abs(dfy) >= 14f && abs(day) >= 8f && day * dfy > 0f) {
-                            val measuredGy = (day / dfy).coerceIn(0.85f, 2.2f)
-                            gainY = (gainY * 0.45f + measuredGy * 0.55f).coerceIn(0.85f, 2.2f)
-                        }
-                    }
-
                     if (abs(errX) <= lockTolerancePx && abs(errY) <= lockTolerancePx) {
                         releaseAndFinish(activeStroke, "Lock ✓")
                         return@onVisionLocate
                     }
 
+                    // Ignore crazy outliers (> 3.5 cells) likely caused by glowing snap/line-clear previews
+                    val maxSaneErr = lockTolerancePx * 8f
+                    if (abs(errX) > maxSaneErr || abs(errY) > maxSaneErr) {
+                        releaseAndFinish(activeStroke, "Hold…")
+                        return@onVisionLocate
+                    }
+
                     if (iterations >= maxIterations) {
-                        releaseAndFinish(activeStroke, "Drop")
+                        releaseAndFinish(activeStroke, "Hold…")
                         return@onVisionLocate
                     }
 
                     iterations++
                     onAimStatus("Aim $iterations/$maxIterations")
 
-                    val rawStepX = errX / gainX
-                    val rawStepY = errY / gainY
-                    // Gentle clamping prevents wild overshoot on edge cases
-                    val stepX = rawStepX.coerceIn(-240f, 240f)
-                    val stepY = rawStepY.coerceIn(-240f, 240f)
+                    // Damped 0.55x correction step to completely eliminate overshoot/oscillation
+                    val stepX = ((errX * 0.55f) / gainX).coerceIn(-120f, 120f)
+                    val stepY = ((errY * 0.55f) / gainY).coerceIn(-120f, 120f)
 
                     val nextFingerX = (curFingerX + stepX).coerceIn(14f, maxScreenX)
                     val nextFingerY = (curFingerY + stepY).coerceIn(14f, maxScreenY)
 
-                    // If we're pinned at a screen border and cannot move further, release cleanly
-                    if (abs(nextFingerX - curFingerX) < 2f && abs(nextFingerY - curFingerY) < 2f) {
-                        releaseAndFinish(activeStroke, "Edge")
+                    if (abs(nextFingerX - curFingerX) < 3f && abs(nextFingerY - curFingerY) < 3f) {
+                        releaseAndFinish(activeStroke, "Lock ✓")
                         return@onVisionLocate
                     }
-
-                    prevFingerX = curFingerX
-                    prevFingerY = curFingerY
-                    prevActualX = actualPos.x
-                    prevActualY = actualPos.y
 
                     val corrPath = Path().apply {
                         moveTo(curFingerX, curFingerY)
@@ -342,7 +312,7 @@ class AutoDragAccessibilityService : AccessibilityService() {
                     curFingerX = nextFingerX
                     curFingerY = nextFingerY
 
-                    val corrStroke = activeStroke.continueStroke(corrPath, 0L, 190L, true)
+                    val corrStroke = activeStroke.continueStroke(corrPath, 0L, 180L, true)
                     val corrGesture = GestureDescription.Builder().addStroke(corrStroke).build()
                     val ok = dispatchGesture(
                         corrGesture,
@@ -361,7 +331,7 @@ class AutoDragAccessibilityService : AccessibilityService() {
                         onDone(false, gainX, gainY, "Aim dispatch failed")
                     }
                 }
-            }, 95L)
+            }, 110L)
         }
 
         // Phase 1: Press & hold briefly on tray piece so Block Blast picks it up

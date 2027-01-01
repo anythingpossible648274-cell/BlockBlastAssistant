@@ -214,15 +214,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="12dp"
-                android:text="AI Visual Auto-Aim (auto-detects exact X/Y axis live)"
-                android:textColor="@color/accent_green"
-                android:textSize="14sp" />
+                android:text="Visual Auto-Aim Beta (OFF = steady exact 1.5× drop)"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/tvDragSpeedLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Hold After Lock: 0.6 sec (then drop)"
+                android:text="Hold Before Drop: 0.8 sec (dead-still, then drop)"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
@@ -232,13 +232,13 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="14dp"
                 android:max="23"
-                android:progress="4" />
+                android:progress="6" />
 
             <TextView
                 android:id="@+id/tvDragOffsetLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Initial Lift Backup: 2.3 (Auto-Aim fixes live automatically)"
+                android:text="Fine Lift Adjust: 2.3 (keep default unless shifted)"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp" />
 
@@ -246,8 +246,19 @@
                 android:id="@+id/seekDragOffset"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
                 android:max="65"
                 android:progress="23" />
+
+            <Button
+                android:id="@+id/btnResetDefaults"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:backgroundTint="#334155"
+                android:text="Reset Exact Defaults (1.5×)"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- Gemini Optional Fallback Card -->

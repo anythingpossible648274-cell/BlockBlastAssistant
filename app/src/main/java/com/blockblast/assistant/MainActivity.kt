@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var seekDragSpeed: SeekBar
     private lateinit var etGeminiApiKey: EditText
     private lateinit var btnSaveGemini: Button
+    private lateinit var btnResetDefaults: Button
 
     private val captureLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -89,6 +90,7 @@ class MainActivity : AppCompatActivity() {
         seekDragSpeed = findViewById(R.id.seekDragSpeed)
         etGeminiApiKey = findViewById(R.id.etGeminiApiKey)
         btnSaveGemini = findViewById(R.id.btnSaveGemini)
+        btnResetDefaults = findViewById(R.id.btnResetDefaults)
 
         maybeRequestNotificationPermission()
         loadPrefsIntoUi()
@@ -121,7 +123,7 @@ class MainActivity : AppCompatActivity() {
         seekDragOffset.progress = (offsetCells * 10f).toInt().coerceIn(0, 65)
         tvDragOffsetLabel.text = String.format(
             Locale.US,
-            "Initial Lift Backup: %.1f (Auto-Aim fixes live automatically)",
+            "Fine Lift Adjust: %.1f (keep default unless shifted)",
             offsetCells
         )
 
@@ -129,7 +131,7 @@ class MainActivity : AppCompatActivity() {
         seekDragSpeed.progress = ((holdMs - 200L) / 100L).toInt().coerceIn(0, 23)
         tvDragSpeedLabel.text = String.format(
             Locale.US,
-            "Hold After Lock: %.1f sec (then drop)",
+            "Hold Before Drop: %.1f sec (dead-still, then drop)",
             holdMs / 1000f
         )
     }
@@ -190,7 +192,7 @@ class MainActivity : AppCompatActivity() {
                 val cells = progress / 10f
                 tvDragOffsetLabel.text = String.format(
                     Locale.US,
-                    "Initial Lift Backup: %.1f (Auto-Aim fixes live automatically)",
+                    "Fine Lift Adjust: %.1f (keep default unless shifted)",
                     cells
                 )
                 if (fromUser) AppPrefs.setDragOffsetCells(this@MainActivity, cells)
@@ -205,7 +207,7 @@ class MainActivity : AppCompatActivity() {
                 val ms = 200L + progress.toLong() * 100L
                 tvDragSpeedLabel.text = String.format(
                     Locale.US,
-                    "Hold After Lock: %.1f sec (then drop)",
+                    "Hold Before Drop: %.1f sec (dead-still, then drop)",
                     ms / 1000f
                 )
                 if (fromUser) AppPrefs.setDragHoldMs(this@MainActivity, ms)
@@ -214,6 +216,12 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
+
+        btnResetDefaults.setOnClickListener {
+            AppPrefs.resetDragDefaults(this)
+            loadPrefsIntoUi()
+            Toast.makeText(this, "Reset to exact 1.5× defaults", Toast.LENGTH_SHORT).show()
+        }
 
         btnSaveGemini.setOnClickListener {
             val key = etGeminiApiKey.text.toString().trim()
